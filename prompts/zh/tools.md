@@ -12,7 +12,7 @@ hdm_save.param.quotes: 可选，0~5 条，每条 ≤300 字，只放用户原话
 hdm_save.param.keywords: 必填，10~12 个，按重要性从高到低；用名词或专有词。缺失或数量越界会报错。
 hdm_save.param.people: 可选，0~10 人；用户写“用户”，其他人用人物档案名。
 hdm_save.param.scene: 可选，场景（地点/项目/语境），一句话。
-hdm_save.param.event: 可选，事件短名，用于同日关联。
+hdm_save.param.event: 可选，宽泛的「这类事」名，不是这次任务的标题。维护/更新任何插件都写「维护插件」，聊哲学/日常都写「和用户聊天」；「维护 HDM 插件」与「生成 HDM 审视报告」才分属两件事。同名事件会并入同一份事件档案。
 hdm_save.param.emotion: 可选，用户或对话的情绪基调。
 hdm_save.param.source: 可选，observed（亲见，默认）/ told（用户告知）/ inferred（推断）/ generated（生成）。
 hdm_save.param.importance: 可选，1~5，默认 3；长期重要才设 ≥4。
