@@ -227,6 +227,23 @@ test("resolveMaintenanceModel: falls back to agent default selection", async () 
   assert.deepEqual(got, { provider: "dp", model: "dm" });
 });
 
+test("resolveMaintenanceModel: 活跃会话优先于默认选择（默认值可能指向没在跑的本地模型）", async () => {
+  // 实机形态：agentDefaultModel 指 ollama-local（未启动），活跃会话在 deepseek-account。
+  // 维护任务必须拿到能用的那个，而不是静态默认值。
+  const ctx = {
+    agentDefaultModel: { currentSelection: () => ({ provider: "ollama-local", model: "qwen3.5-9b" }) },
+    agents: {
+      list: () => [
+        { live: true, session: { requestHeader: () => ({ config: { provider: "deepseek-account", model: "deepseek-flash" } }) } },
+      ],
+    },
+  };
+  assert.deepEqual(await resolveMaintenanceModel(ctx, { maintenance: {} }), {
+    provider: "deepseek-account",
+    model: "deepseek-flash",
+  });
+});
+
 test("resolveMaintenanceModel: falls back to first live agent header config", async () => {
   const ctx = {
     agentDefaultModel: { currentSelection: () => null },

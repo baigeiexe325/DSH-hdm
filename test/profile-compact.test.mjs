@@ -346,6 +346,34 @@ test("模型不可用：runProfileCompactPass 不抛错，记 failed，不写时
   }
 });
 
+test("原样返回的目标记进 lastProfileCompactSkipped（unchanged 不进 failed 也不该静默）", async () => {
+  const { root, home } = await makeEnv();
+  try {
+    await writeIam(home);
+    await writeUser(home);
+    const state = fakeState({});
+    // IAM 正常压缩，USER 原样吐回 → USER 走 skipped:unchanged
+    const generate = async ({ target, text }) => (target.kind === "iam" ? IAM_SHORT : text);
+    const result = await runProfileCompactPass({
+      ctx: fakeCtx(),
+      home,
+      config: {},
+      state,
+      now: NOW,
+      generate,
+      snapshot: async () => ({ ok: true, skipped: true }),
+    });
+
+    assert.ok(result.compacted.some((row) => row.kind === "iam"));
+    assert.ok(result.skipped.some((row) => row.name === "USER" && row.reason === "unchanged"));
+    // 盲区就在这：不写这条时，jobs.json 看起来像「压过了」，USER 其实一个字没动
+    assert.match(state.getJobs().lastProfileCompactSkipped, /USER: unchanged/);
+    assert.equal(state.getJobs().lastProfileCompactSkippedAt, NOW);
+  } finally {
+    await cleanup(root);
+  }
+});
+
 test("runProfileCompactPass：压 IAM + USER 并写 jobs.lastProfileCompactAt，间隔内再跑会跳过", async () => {
   const { root, home } = await makeEnv();
   try {
