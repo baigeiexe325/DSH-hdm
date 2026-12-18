@@ -2,7 +2,7 @@
 
 > 本地、纯文件、超长期的大语言模型陈述性记忆系统。给 DSH 一个可配置的「母文件夹」，像人一样按日期归档会话、整理、遗忘、联想和回忆。
 
-版本：0.5.0 · 包名：`dsh-hdm` · 无第三方运行时依赖 · 纯 ESM
+版本：0.5.0 · 包名：`dsh-hdm` · 唯一依赖 `@deepseek-ai/schemastery`（DSH 自带）· 纯 ESM
 
 ---
 
@@ -12,12 +12,12 @@
 |---|---|
 | 全局记忆 | 所有会话写入同一个母文件夹，跨项目共享 |
 | 顺序快照 | 每条记忆创建时只有 `level2`（最详细）；第 2 天压缩成 `level1`；第 5 天再压缩成 `level0`（只剩梗概）。只从上一档派生，旧档冻结、不再改动 |
-| 记忆调取 | 模型给关键词，脚本按「命中关键词数 + 记忆等级 + boost」排序，返回 top 3；命中过的记忆会带回 `higherLevels`（更详细档位）供继续阅读 |
+| 记忆调取 | 模型给关键词，脚本按「命中关键词数 + 记忆等级 + boost」排序，返回条数默认等于输入关键词个数（上限 12，`recall.topK` 可改）；命中过的记忆会带回 `higherLevels`（更详细档位）供继续阅读 |
 | 联想 | 高频记忆被调取时，附带少量相关记忆（同人/同日/同事件/共同关键词），总字数受限 |
 | 日记 | 每天 23:30 自动把当日记忆汇总成日记，启动时补写最近 7 天；模型不可用时走确定性摘要 |
 | 自传体记忆 | 母文件夹下的 `IAM.md`，首轮注入全文、每 6 轮注入短锚点、上下文压缩后重新注入 |
 | 人物档案 | `characters/` 下每人一份 `.md`；框架固定四节（基本 / 偏好与语气 / 关系与互动 / 待确认 / 矛盾），不另开新节。写法与意象同源：一句一事实、只写可核对的事实与结论，不铺陈、不写百科与评价。用户（USER）永远第一优先；只追加不覆盖，冲突标注「待确认 / 矛盾」。召回命中人物关键词时行内附档案摘录**并提示先读档案**，首轮另注入「用户档案」一段 |
-| 永久豁免 | 用户说「永远记住」、重要性 ≥5、或 30 天内被调取 ≥6 次的记忆永不压缩、不进遗忘流水线 |
+| 永久豁免 | 用户说「永远记住」、重要性 ≥5、或 30 天内被调取 ≥18 次的记忆永不压缩、不进遗忘流水线；14 天内调取 ≥9 次进入延迟遗忘 |
 | 低使用率兜底 | 新会话自动接力上一段对话；之后每条用户消息自动召回；每 6 个用户回合轻提醒一次；上下文到 50% 提醒保存 |
 | 人格扩展点（0.5.0） | 宿主服务 `hdmScopes`：DLC 注册「会话 → 人格」解析器后，该会话的工具、注入、日记、遗忘都改用 `D1_MC/D1_<NN>` 这套独立库；00 号（无绑定）仍写母文件夹，行为与 0.4.x 一致 |
 
@@ -105,7 +105,7 @@ HDM 本身只认「人格号」，不存人格注册表——注册表、会话�
 | `idle.minUserMessages` | `2` | 少于该用户消息数不整理 |
 | `idle.maxInputChars` | `12000` | 单次送模型的增量文本上限 |
 
-完整配置见 [PLAN.md](./PLAN.md) §3。
+上表只列常用键；完整配置项以 `lib/config.js` 的默认值为准，也可在 设置 → 插件 → dsh-hdm 的内置表单里查看。
 
 ## 目录结构
 
@@ -272,7 +272,8 @@ IAM 与人物档案每 `profileCompact.hours`（默认 6 小时）用维护模�
 
 与 gist/forget 分开的原因：那两个管记忆快照，IAM 与人物是「长期身份与关系」，压缩原则完全不同（同义替换、同方面合并、**保留全部节**）。
 
-- **只压缩、不改事实**：标题与节结构、日期前缀、证据/置信度标注必须保留。
+- **只压缩、不改事实**：标题与节结构、日期前缀必须保留；USER 里的「证据」「置信度」标注删去。
+- **篇幅与写法**：压缩像写日记一样克制、清晰、简要；IAM 整篇 ≤1200 字、USER ≤2500 字；原文已在上限内也要精简冗余，不原样返回。
 - **校验不过就整轮放弃**：缺节、串味、变长都不写盘。
 - 写盘前 `snapshotIfChanged` 先备份，与其它写入路径一致。
 
@@ -319,7 +320,7 @@ IAM 与人物档案每 `profileCompact.hours`（默认 6 小时）用维护模�
 
 - **自我锚点取「首句 + 末句」且不漏节**：以前每节只取前两句，后追加到节尾的新事实永远进不了锚点。现在按三遍择优填充——① 富信息遍（每节首句+末句，最完整）；② 公平遍（每节只取末句，节尾优先，放不下的截尾补上）；③ 均分遍（预算按节平分，标题必现）。取覆盖节数最多的一遍，实机 400 字预算下 8 节全部出现。
 - **人物档案随召回同步**：命中行 `meta.people` 与查询词（含别名）匹配时，`hdm_recall` 结果与自动召回注入里都带 `characters: [{ name, path, excerpt }]`（每人 ≤`characters.snippetChars`，每行 ≤2 人）；首轮另注入 ≤200 字「用户档案」。由 `characters.injectOnRecall` 控制。命中人物时注入块另行提醒「先读人物档案再判断」——摘录只是入口，不代替全文；档案只有模板标题（摘录为空）时也给路径。另：人物名本身不是关键词，改成「人物名也算检索词」——显式 `hdm_recall` 把 people 字面命中的记忆并入候选（不参与权重），自动召回把人物名当检索词，但「用户 / USER」这类出现在过半记忆里的泛称不进，免得注入块被刷满。
-- **hitCount 按 keyness 加权**：自动召回与手动 `hdm_recall` 的增量 = `Σ(本次命中词 keyness) × 0.2`（示例：命中 keyness 8.5 与 6.0 两个词 → +2.9），保留两位小数、上限 10；`hdm_read` 读全文仍固定 +1。`registry.bumpHits` 支持 `[{uid, delta}]` / `Map` 入参，`hdm_organize` 不再把小数截断。
+- **hitCount 按 keyness 加权**：自动召回与手动 `hdm_recall` 的增量 = `Σ(本次命中词 keyness) × 0.2`（示例：命中 keyness 8.5 与 6.0 两个词 → +2.9），保留两位小数、上限 30；`hdm_read` 读全文仍固定 +1。`registry.bumpHits` 支持 `[{uid, delta}]` / `Map` 入参，`hdm_organize` 不再把小数截断。
 - **`/hdm-remember` 同轮更新 IAM 与人物**：投递的指令要求保存后立即自查长期状态——身份/关系/自我认知变化写 `hdm_iam_update`，人物偏好/承诺写 `hdm_character_update`；都没有时可跳过并一句话说明。
 
 ## 版本快照（0.2.3，母文件夹之外）
@@ -413,7 +414,7 @@ IAM 与人物档案每 `profileCompact.hours`（默认 6 小时）用维护模�
 
 维护模型从对话里解析出的 `people` 只落到该记忆单元的 `meta.people`（检索用），**不会**变成
 `characters/USER.md` 的条目。人物档案是对话智能体的责任，只有它在对话中显式调用工具才会更新。
-这样做的原因是：人物条目带证据 uid 与置信度，需要判断语境，交由拥有完整对话的一方写比后台批量追加更可靠。
+这样做的原因是：人物档案写的是长期结论与偏好，需要结合完整对话的语境判断，交由拥有完整对话的一方写比后台批量追加更可靠。
 
 ## 设置页与迁移
 
@@ -441,23 +442,17 @@ HDM 提供两处设置入口：
 ## 测试
 
 ```bash
-# Node 由 DSH 提供
-NODE="<DSH 自带的 node 可执行文件>"
-"$NODE" --test test/
+# 在仓库根目录；Node 由 DSH 提供
+node --test "test/*.test.mjs"
 ```
 
-- `test/core.test.mjs` 存储、命名、索引、状态
-- `test/recall.test.mjs` 评分、view 回退、联想
-- `test/identity.test.mjs` IAM、人物、USER 优先
-- `test/maintenance.test.mjs` 日记、顺序快照、豁免、回退
-- `test/prompts.test.mjs` 提示词完整性
-- `test/integration.test.mjs` fake ctx 端到端
-- `test/organize.test.mjs` 主动整理：修复、dryRun、临时文件、报告
-- `test/client-page.test.mjs` 设置页组件
+29 个测试文件，覆盖：存储与命名（`core` / `label` / `migrate`）、检索（`recall` / `vocab` / `append-keywords`）、IAM 与人物（`identity` / `fix-identity`）、日记与快照（`maintenance` / `backup`）、事件与档案调取（`events` / `reconception`）、归档压缩（`profile-compact`）、人格作用域（`persona` / `scopes-api`）、意象与共享（`imagery` / `sharing`）、空闲整理与维护审计（`idle` / `audit-maintenance`）、注入（`fix-inject` / `fix-p2-inject` / `fix-p2-recall` / `fix-p2-events` / `fix-p2-ops` / `fix-storage`）、提示词（`prompts`）、端到端（`integration`）、设置页（`client-page`）、主动整理（`organize`）。
+
+`npm run check:docs` 校验 README 配置表的默认值与 `lib/config.js` 一致。
 
 ## 隐私
 
-只存摘要、有限细节和少量原话，不存密钥、证件号等敏感信息。日记与遗忘压缩会把当日记忆摘要发送给配置的维护模型；不需要时设 `diary.enabled=false` / `forget.exemptMode=skip`，或全程用确定性回退（`maintenance.provider` 留空且模型不可用时自动回退）。
+只存摘要、有限细节和少量原话，不存密钥、证件号等敏感信息。日记与遗忘压缩会把当日记忆摘要发送给配置的维护模型，IAM 与人物档案的定期压缩也会把档案原文发给维护模型；不需要时设 `diary.enabled=false` / `forget.exemptMode=skip` / `profileCompact.enabled=false`，或全程用确定性回退（`maintenance.provider` 留空且模型不可用时自动回退）。
 
 ## 故障排查
 
@@ -471,4 +466,4 @@ NODE="<DSH 自带的 node 可执行文件>"
 
 ## 许可
 
-内部使用。
+MIT，见 [LICENSE](./LICENSE)。

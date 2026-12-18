@@ -91,4 +91,4 @@ hdm_save({
 
 调取：`hdm_recall({ keywords: ["pnpm", "包管理器"] })` 命中 m-20261107-003，再 `hdm_read({ uid: "m-20261107-003", level: "auto" })`。
 
-更新人物：`hdm_character_update({ name: "小林", notes: "2026-11-07 起改为邮件联系；微信停用（旧记录待确认）。", section: "联系方式", confidence: 0.9 })`
+更新人物：`hdm_character_update({ name: "小林", notes: "2026-11-07 起改为邮件联系；微信停用（旧记录待确认）。", section: "联系方式" })`

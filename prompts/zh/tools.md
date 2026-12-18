@@ -93,11 +93,11 @@ hdm_character_update.description: 追加或更新人物档案。铁律：name �
   写法与意象同源且框架固定：一句一事实、只写可核对的事实与结论，不铺陈、不解释、不写百科与评价；只写进「基本 / 偏好与语气 / 关系与互动 / 待确认 / 矛盾」四节之一，不为某个话题另开新节。
   单文件超过 characters.maxChars 时拒绝写入并提示压缩，不会截断原文。
 hdm_character_update.param.name: 必填，人物名；用户本人写 USER。
-hdm_character_update.param.notes: 必填，本次要追加的一条事实或结论；一句一事实，带日期与证据更佳，不写评价与背景。
+hdm_character_update.param.notes: 必填，本次要追加的一条事实或结论；一句一事实，带日期，不写评价与背景。
 hdm_character_update.param.section: 可选，基本（默认）/ 偏好与语气 / 关系与互动 / 待确认 / 矛盾；框架固定，不另开新节。
 hdm_character_update.param.aliases: 可选，别名数组，用于合并同一人物。
-hdm_character_update.param.confidence: 可选，0~1 置信度，默认 0.5。
-hdm_character_update.param.evidenceUid: 可选，证据记忆 uid。
+hdm_character_update.param.confidence: 可选，0~1，默认 0.5。
+hdm_character_update.param.evidenceUid: 可选，关联记忆 uid。
 hdm_character_update.param.mode: 可选，append（默认，追加）/ replace_section（替换该章节内容，保留标题）。
 hdm_character_update.out.ok: 是否成功。
 hdm_character_update.out.path: 人物档案文件路径。
@@ -130,4 +130,3 @@ hdm_organize.out.warnings: 无法自动修复的问题（孤立文件夹、缺�
 hdm_organize.out.indexCount: 重建后的索引条数；预览模式为 null。
 hdm_organize.out.diaryPending: 待生成日记的日期。
 hdm_organize.out.forgetDue: 待遗忘巡检的记忆条数。
-
