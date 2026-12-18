@@ -251,3 +251,33 @@ test("backup.dir 落在母文件夹内时回退到母文件夹之外并给出 wa
     await fs.rm(home, { recursive: true, force: true });
   }
 });
+
+// 回归点：人格的 IAM 在 <人格home>/D1_05_IAM/ 里，不在 PAYLOAD 的相对路径上。
+// 不补这两项，人格的 IAM 永远进不了快照，恢复时也还不了。
+test("人格 home 的快照包含 D1_NN_IAM，恢复能把 IAM 还回去", async () => {
+  const base = await tmp("hdm-bk-persona-");
+  const home = path.join(base, "D1_MC", "D1_05");
+  const dir = await tmp("hdm-bk-root-");
+  try {
+    await fs.mkdir(path.join(home, "D1_05_IAM"), { recursive: true });
+    await fs.mkdir(path.join(home, "diary"), { recursive: true });
+    const iam = path.join(home, "D1_05_IAM", "D1_05_IAM.md");
+    await fs.writeFile(iam, "# IAM\n\n## 我是谁\n我是 05 号\n", "utf8");
+
+    const snap = await snapshot({ home, config: cfg(dir, 1), reason: "persona" });
+    assert.equal(snap.ok, true, JSON.stringify(snap));
+    const manifest = JSON.parse(await fs.readFile(path.join(snap.dir, "manifest.json"), "utf8"));
+    assert.ok(
+      (manifest.files ?? []).some((file) => file.rel.startsWith("D1_05_IAM/")),
+      "快照里要有 D1_05_IAM",
+    );
+
+    await fs.writeFile(iam, "# IAM\n改坏了\n", "utf8");
+    const result = await restore({ home, config: cfg(dir, 1), version: snap.version });
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.match(await fs.readFile(iam, "utf8"), /我是 05 号/);
+  } finally {
+    await fs.rm(base, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});

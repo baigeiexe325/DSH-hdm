@@ -228,8 +228,7 @@ test("label: 同事件跨天也追加（不再用 3 小时窗口）", async (t) 
   assert.equal(nextDay.meta.uid, first.meta.uid);
 });
 
-test("label: 事件缺失回退时间窗（同天追加，不新建）", async (t) => {
-  const home = await makeHome(t);
+test("label: 事件缺失回退时间窗（同天追加，不新建）", async (t) => {  const home = await makeHome(t);
   const config = resolveConfig({ homeDir: home });
   const registry = new Registry(home, config);
   await registry.load();
@@ -319,4 +318,29 @@ test("migrate: plan 按 (date, session) 排 serial，dryRun 不写盘，apply �
   const names = await readdir(path.join(home, "memory", date));
   assert.equal(names.length, 3);
   for (const name of names) assert.equal(parseMemoryFolderName(name).format, "new");
+});
+
+test("会话已固定单元后，事件不同要新建单元而不是并进同一条", async (t) => {
+  const home = await makeHome(t);
+  const config = resolveConfig({ homeDir: home });
+  const registry = new Registry(home, config);
+  await registry.load();
+  const state = new StateStore(home);
+  await state.load();
+  const session = { id: "pinned-event", cwd: home };
+  const now = Date.UTC(2026, 10, 7, 4, 0, 0);
+
+  // 模拟压缩把会话固定到第一条记忆。
+  const first = await saveConversationMemory({ registry, config, home, state, session, input: input({ event: "维护插件" }), now, pin: true });
+  assert.equal(first.meta.event, "维护插件");
+
+  const other = await saveConversationMemory({ registry, config, home, state, session, input: input({ event: "和用户聊天" }), now: now + 1000 });
+  assert.equal(other.merged, false, "事件不同必须新建单元");
+  assert.notEqual(other.meta.uid, first.meta.uid);
+  assert.equal(other.meta.event, "和用户聊天");
+
+  // 同一事件仍然并入原单元。
+  const again = await saveConversationMemory({ registry, config, home, state, session, input: input({ event: "维护插件" }), now: now + 2000 });
+  assert.equal(again.merged, true);
+  assert.equal(again.meta.uid, first.meta.uid);
 });

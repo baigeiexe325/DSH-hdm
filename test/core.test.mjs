@@ -20,6 +20,9 @@ import {
   localDateTime,
   parseMemoryFolderName,
   renameDirSafe,
+  sessionCreatedAtOf,
+  sessionCwdOf,
+  sessionIdOf,
   slug,
 } from "../lib/paths.js";
 import { Registry } from "../lib/registry.js";
@@ -226,6 +229,21 @@ test("paths: ensureDir / atomicWrite / atomicJson / renameDirSafe", async () => 
   await renameDirSafe(src, dest); // 幂等：源不存在、目标存在
   await mkdir(src, { recursive: true });
   await assert.rejects(() => renameDirSafe(src, dest), /目标文件夹已存在/);
+});
+
+test("paths: 会话取值统一——顶层优先、header 兜底", () => {
+  // 真实宿主两种形状都出现过：只有顶层字段、或只有 header。取值必须同口径，
+  // 否则 state 按一个键写、hdm_save 按另一个键读，pin 与去重都会失效。
+  assert.equal(sessionIdOf({ id: "s-top", header: { id: "s-header" } }), "s-top");
+  assert.equal(sessionIdOf({ header: { id: "s-header" } }), "s-header");
+  assert.equal(sessionIdOf({ id: "  s-pad  " }), "s-pad");
+  assert.equal(sessionIdOf(null), "");
+  assert.equal(sessionCwdOf({ cwd: "H:/a", header: { cwd: "H:/b" } }), "H:/a");
+  assert.equal(sessionCwdOf({ header: { cwd: "H:/b" } }), "H:/b");
+  assert.equal(sessionCwdOf({}), null);
+  assert.equal(sessionCreatedAtOf({ createdAt: 111, header: { createdAt: 222 } }), 111);
+  assert.equal(sessionCreatedAtOf({ header: { createdAt: 222 } }), 222);
+  assert.equal(sessionCreatedAtOf({}), null);
 });
 
 test("paths: parseMemoryFolderName", () => {
@@ -820,6 +838,11 @@ test("state: SessionState 默认值、持久化与损坏容错", async () => {
     pendingSharing: false,
     sharingDeliveredAt: null,
     activity: [],
+    // 0.5.x：injection.js 每步都写这 4 项，必须进默认值，否则 reload 后被 normalizeSession 丢掉。
+    turnsSinceAnchor: 0,
+    lastUidCount: 0,
+    stepMissingWarned: false,
+    saveReminders: 0,
   });
   assert.deepEqual(Object.keys(DEFAULT_SESSION), Object.keys(session));
 
@@ -828,6 +851,11 @@ test("state: SessionState 默认值、持久化与损坏容错", async () => {
     lastSaveRatio: 0.52,
     remindedBands: [0.5],
     iamInjected: true,
+    // injection.js 每步写这 4 项：不落盘恢复的话，reload 后锚点节奏与提醒计数会回退一次。
+    turnsSinceAnchor: 4,
+    lastUidCount: 1,
+    stepMissingWarned: true,
+    saveReminders: 2,
   });
   assert.deepEqual(updated.uids, ["m-20261107-001"]);
   const jobs = await store.updateJobs({ lastDiaryDate: "2026-11-07", forgetDone: { "m-1": 1 } });
@@ -838,6 +866,10 @@ test("state: SessionState 默认值、持久化与损坏容错", async () => {
   await reloaded.load();
   assert.equal(reloaded.getSession("sess-a").lastSaveRatio, 0.52);
   assert.deepEqual(reloaded.getSession("sess-a").remindedBands, [0.5]);
+  assert.equal(reloaded.getSession("sess-a").turnsSinceAnchor, 4);
+  assert.equal(reloaded.getSession("sess-a").lastUidCount, 1);
+  assert.equal(reloaded.getSession("sess-a").stepMissingWarned, true);
+  assert.equal(reloaded.getSession("sess-a").saveReminders, 2);
   assert.equal(reloaded.getJobs().forgetDone["m-1"], 1);
   assert.equal(reloaded.getJobs().diaryRunning, false);
 

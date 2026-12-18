@@ -4,6 +4,8 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { acquireFileLock } from "../lib/state.js";
+
 import {
   IAM_TEMPLATE,
   IAM_BLANK_TEMPLATE,
@@ -215,6 +217,26 @@ test("updateIam 超过 maxChars 拒绝且不写文件", async (t) => {
   const badMode = await updateIam(home, { content: "x", mode: "nope" }, 10000);
   assert.equal(badMode.ok, false);
   assert.match(badMode.error, /append/);
+});
+
+test("updateIam 在 IAM 锁被占用时拒绝写入，而不是降级成无锁覆盖", async (t) => {
+  const home = await freshHome(t);
+  const file = path.join(home, "IAM.md");
+  await ensureIam(home);
+  const before = await read(file);
+
+  const release = await acquireFileLock(home, "iam", 30_000);
+  try {
+    const blocked = await updateIam(home, { content: "① 锁被占用时也不该写。", mode: "replace_section", section: "我是怎样的人" }, 10000);
+    assert.equal(blocked.ok, false);
+    assert.match(blocked.error, /占用/);
+    assert.equal(await read(file), before, "拿不到锁时文件必须原样不动");
+  } finally {
+    await release();
+  }
+
+  const after = await updateIam(home, { content: "① 锁释放后正常写入。", mode: "replace_section", section: "我是怎样的人" }, 10000);
+  assert.equal(after.ok, true);
 });
 
 test("人物档案框架固定四节，写作要求写进模板头（与意象同源）", async () => {
